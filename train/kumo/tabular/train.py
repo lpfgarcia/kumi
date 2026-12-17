@@ -13,7 +13,10 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
+from time import perf_counter
 from typing import Any
+
+import wandb
 
 import torch
 import torch.distributed as dist
@@ -36,6 +39,7 @@ from sdm.models.kumo.tabular.block import KumoTabularTransformerBlock
 from sdm.models.kumo.tabular.model import MODEL_KWARGS
 from sdm.nn import SDPA, LogScale
 from sdm.nn.attention_backend import FlashAttention3Backend
+
 
 
 class OneHotLinear(torch.nn.Linear):
@@ -205,6 +209,7 @@ def main() -> None:
         dist.init_process_group("nccl" if device.type == "cuda" else "gloo")
 
     # Training:
+    wandb_run = None
     try:
         if args.global_batch_size % (world_size * args.group_size):
             raise ValueError(
@@ -215,6 +220,16 @@ def main() -> None:
             args.min_rows != args.max_rows or args.replay_small
         ):
             raise ValueError("--compile requires a fixed sequence length")
+        if rank == 0:
+            wandb_run = wandb.init(
+                project="kumi-tabular",
+                config={
+                    key: value.value if isinstance(value, Task)
+                    else str(value) if isinstance(value, Path)
+                    else value
+                    for key, value in vars(args).items()
+                },
+            )
         batch_size = args.global_batch_size // world_size
         group_size = args.group_size
         if world_size > 1:
@@ -388,7 +403,9 @@ def main() -> None:
         # Training loop:
         consecutive_skips = 0
         while step < args.max_steps:
+            step_start = perf_counter()
             groups = next(batches)
+            batch_wait_seconds = perf_counter() - step_start
             num_rows = groups[0].x.size(1)
             checkpoint_activations = num_rows > args.mem_preserve_threshold
 
@@ -520,10 +537,25 @@ def main() -> None:
                 dist.all_reduce(loss)
                 loss /= world_size
             if rank == 0:
+                loss_value = float(loss)
+                step_seconds = perf_counter() - step_start
                 print(  # noqa: T201
-                    f"step={step}/{args.max_steps} loss={float(loss):.6f} "
+                    f"step={step}/{args.max_steps} loss={loss_value:.6f} "
                     f"skipped={skipped}"
                 )
+                if wandb_run is not None:
+                    wandb_run.log(
+                        {
+                            "train/loss": loss_value,
+                            "train/learning_rate": schedulers[0].get_last_lr()[0],
+                            "train/gradient_norm": float(norm),
+                            "train/skipped_steps": skipped,
+                            "train/rows": num_rows,
+                            "train/batch_wait_seconds": batch_wait_seconds,
+                            "train/step_seconds": step_seconds,
+                        },
+                        step=step,
+                    )
 
             if step % 1000 == 0 or step == args.max_steps:
                 if rank == 0:
@@ -567,6 +599,8 @@ def main() -> None:
         if world_size > 1:
             dist.barrier()
     finally:
+        if wandb_run is not None:
+            wandb_run.finish()
         if dist.is_initialized():
             dist.destroy_process_group()
 
