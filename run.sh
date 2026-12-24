@@ -59,14 +59,14 @@ case "$STAGE" in
           --global-batch-size 64 --group-size 8 --mem-preserve-threshold 0 --warmup-proportion 0.02
           --lr-end-factor 0 --grad-clip 10 --relabel-prob 0 --coarsen-prob 0 --high-cardinality-prob 0
           --near-empty-missingness-prob 0 --latent-driver-missingness-prob 0 --softmax-argmax-prob 0
-          --keep-trivial-prob 0)
+          --keep-trivial-prob 0 --max-classes 50 --log-uniform-classes)
     if [[ "$COMPILE" == 1 ]]; then ARGS+=(--compile); fi
     ;;
   2)
     STEPS=40000
     ARGS=(--lr 4e-5 --min-rows 400 --max-rows 20000 --min-train-size 0.79 --max-train-size 0.81
           --global-batch-size 128 --group-size 4 --mem-preserve-threshold 2048 --warmup-proportion 0.01
-          --lr-end-factor 0.001 --grad-clip 10 --max-classes 50 --log-uniform-classes
+          --lr-end-factor 0.001 --grad-clip 10 --max-classes 100 --log-uniform-classes
           --max-columns-ladder '[[null,null]]')
     ;;
   3)

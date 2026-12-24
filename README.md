@@ -8,7 +8,7 @@ The name **Kumi** comes from **Kumo**, the model this project builds on, and **K
 - **Head:** each test row attends to the training rows and averages their one-hot labels ([`kumi/head.py`](kumi/head.py)). It has 6 heads of 128 channels and handles up to 100 classes, without ECOC.
 - **Last ICL layer:** also updates the training rows, which the head reads ([`kumi/icl.py`](kumi/icl.py)).
 - **Label embeddings:** start orthonormal.
-- **Curriculum:** stages 2 and 3 sample larger tables and more classes ([Train](#train)).
+- **Curriculum:** every stage samples more classes, log-uniformly, and stages 2 and 3 sample larger tables ([Train](#train)).
 - **Task:** classification only.
 
 ## Install
@@ -23,8 +23,8 @@ uv sync
 
 | Stage | Steps   | Rows                     | Classes                            |
 |-------|---------|--------------------------|------------------------------------|
-| 1     | 500,000 | 1,024                    | 2–10, uniform                      |
-| 2     | 40,000  | 400–20,000 (400–10,240)  | 2–50, log-uniform (2–10, uniform)  |
+| 1     | 500,000 | 1,024                    | 2–50, log-uniform (2–10, uniform)  |
+| 2     | 40,000  | 400–20,000 (400–10,240)  | 2–100, log-uniform (2–10, uniform) |
 | 3     | 12,000  | 200–100,000 (400–60,000) | 2–100, log-uniform (2–10, uniform) |
 
 
